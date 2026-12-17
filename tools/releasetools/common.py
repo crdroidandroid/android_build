@@ -1115,8 +1115,9 @@ class PartitionBuildProps(object):
     """
     data = ''
     partition_map = PartitionMapFromTargetFiles(input_file)
-    for prop_file in ['{}/etc/build.prop'.format(partition_map[name]),
-                      '{}/build.prop'.format(partition_map[name])]:
+    partition_dir = partition_map.get(name, name.upper())
+    for prop_file in ['{}/etc/build.prop'.format(partition_dir),
+                      '{}/build.prop'.format(partition_dir)]:
       try:
         data = ReadFromInputFile(input_file, prop_file)
         break
@@ -1389,6 +1390,25 @@ def PartitionMapFromTargetFiles(target_files_dir):
       "system_dlkm": ["SYSTEM_DLKM", "SYSTEM/system_dlkm"],
   }
   partition_map = {}
+  if isinstance(target_files_dir, zipfile.ZipFile):
+    zip_entries = target_files_dir.namelist()
+  elif zipfile.is_zipfile(target_files_dir):
+    with zipfile.ZipFile(target_files_dir, "r", allowZip64=True) as zfp:
+      zip_entries = zfp.namelist()
+  else:
+    zip_entries = None
+  if zip_entries is not None:
+    prefixes = set()
+    for entry in zip_entries:
+      parts = entry.split("/")
+      for depth in range(1, min(len(parts), 4)):
+        prefixes.add("/".join(parts[:depth]))
+    for partition, subdirs in possible_subdirs.items():
+      for subdir in subdirs:
+        if subdir in prefixes:
+          partition_map[partition] = subdir
+          break
+    return partition_map
   for partition, subdirs in possible_subdirs.items():
     for subdir in subdirs:
       if os.path.exists(os.path.join(target_files_dir, subdir)):
