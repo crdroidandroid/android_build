@@ -1388,10 +1388,29 @@ def PartitionMapFromTargetFiles(target_files_dir):
       "odm_dlkm": ["ODM_DLKM", "VENDOR/odm_dlkm", "SYSTEM/vendor/odm_dlkm"],
       "system_dlkm": ["SYSTEM_DLKM", "SYSTEM/system_dlkm"],
   }
+  if isinstance(target_files_dir, zipfile.ZipFile):
+    entries = target_files_dir.namelist()
+  elif zipfile.is_zipfile(target_files_dir):
+    with zipfile.ZipFile(target_files_dir, "r", allowZip64=True) as zfp:
+      entries = zfp.namelist()
+  else:
+    entries = None
+
+  if entries is not None:
+    dirs = set()
+    for entry in entries:
+      parts = entry.rstrip("/").split("/")
+      for i in range(1, len(parts)):
+        dirs.add("/".join(parts[:i]))
+
   partition_map = {}
   for partition, subdirs in possible_subdirs.items():
     for subdir in subdirs:
-      if os.path.exists(os.path.join(target_files_dir, subdir)):
+      if entries is not None:
+        exists = subdir in dirs
+      else:
+        exists = os.path.exists(os.path.join(target_files_dir, subdir))
+      if exists:
         partition_map[partition] = subdir
         break
   return partition_map
